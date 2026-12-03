@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Daily Pulse — Workout Tracker</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="header-left">
+        <h1>Daily Pulse</h1>
+        <p id="today-date" class="subtitle"></p>
+      </div>
+      <div class="header-right">
+        <button id="sound-toggle" class="icon-btn" type="button" aria-label="Toggle timer sound" title="Timer sound">
+          <span id="sound-icon">🔊</span>
+        </button>
+        <div class="streak-pill" title="Current consecutive days">
+          <span>🔥</span>
+          <span id="header-streak">0</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <!-- TODAY TAB -->
+      <section id="tab-today" class="tab-panel active" aria-labelledby="nav-today">
+        <div class="progress-card">
+          <div class="progress-header">
+            <span id="progress-label">0 of 8 completed</span>
+            <span id="progress-percent">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div id="workout-list" class="workout-list"></div>
+
+        <div class="session-actions">
+          <button id="finish-session-btn" class="primary-btn" type="button">
+            Save Today's Workout
+          </button>
+          <p id="session-status-msg" class="status-msg" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <!-- HISTORY TAB -->
+      <section id="tab-history" class="tab-panel" aria-labelledby="nav-history" hidden>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-value" id="stat-current-streak">0</span>
+            <span class="stat-label">Current Streak</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-value" id="stat-best-streak">0</span>
+            <span class="stat-label">Best Streak</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-value" id="stat-total-sessions">0</span>
+            <span class="stat-label">Total Workouts</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="section-title">Last 14 Days</h2>
+          <div id="heatmap-strip" class="heatmap-strip"></div>
+        </div>
+
+        <div class="card">
+          <h2 class="section-title">Recent Sessions</h2>
+          <div id="history-list" class="history-list"></div>
+        </div>
+      </section>
+
+      <!-- ROUTINE & DATA TAB -->
+      <section id="tab-routine" class="tab-panel" aria-labelledby="nav-routine" hidden>
+        <div class="card">
+          <div class="section-header">
+            <h2 class="section-title">Your Routine</h2>
+            <button id="add-exercise-btn" class="secondary-btn small-btn" type="button">+ Add</button>
+          </div>
+          <p class="hint-text">Adjust targets anytime as you get stronger, or accept progression nudges on the Today tab.</p>
+          <div id="routine-editor-list" class="routine-editor-list"></div>
+        </div>
+
+        <div class="card">
+          <h2 class="section-title">Backup &amp; Portability</h2>
+          <p class="hint-text">Your data stays on this device. Export JSON anytime to back up or migrate to a mobile app later.</p>
+          <div class="data-actions">
+            <button id="export-btn" class="secondary-btn" type="button">Export JSON</button>
+            <label class="secondary-btn file-btn">
+              Import JSON
+              <input id="import-input" type="file" accept="application/json" hidden>
+            </label>
+          </div>
+          <button id="reset-routine-btn" class="danger-link" type="button">Reset default 8 exercises</button>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Main navigation">
+      <button id="nav-today" class="nav-btn active" data-tab="today" type="button">
+        <span class="nav-icon">⚡</span>
+        <span>Today</span>
+      </button>
+      <button id="nav-history" class="nav-btn" data-tab="history" type="button">
+        <span class="nav-icon">📈</span>
+        <span>Progress</span>
+      </button>
+      <button id="nav-routine" class="nav-btn" data-tab="routine" type="button">
+        <span class="nav-icon">⚙️</span>
+        <span>Routine</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Add / Edit Exercise Modal -->
+  <dialog id="exercise-modal" class="modal">
+    <form id="exercise-form" method="dialog" class="modal-content">
+      <div class="modal-header">
+        <h3 id="modal-title">Add Exercise</h3>
+        <button id="close-modal-btn" class="icon-btn" type="button" aria-label="Close">✕</button>
+      </div>
+      <input type="hidden" id="edit-exercise-id">
+
+      <label class="field">
+        <span>Exercise Name</span>
+        <input id="input-name" type="text" required maxlength="48" placeholder="e.g. Pull Ups">
+      </label>
+
+      <label class="field">
+        <span>Tracking Type</span>
+        <select id="input-type">
+          <option value="reps_sets">Sets × Reps (e.g. 2 × 8–12)</option>
+          <option value="reps">Total Reps (e.g. 10–15)</option>
+          <option value="per_side">Per Side / Leg (e.g. 8 each)</option>
+          <option value="timer">Timed Seconds (e.g. 30s)</option>
+        </select>
+      </label>
+
+      <div class="field-row">
+        <label class="field">
+          <span>Sets</span>
+          <input id="input-sets" type="number" min="1" max="10" value="1" required>
+        </label>
+        <label class="field">
+          <span id="label-min">Min Target</span>
+          <input id="input-min" type="number" min="1" max="999" value="10" required>
+        </label>
+        <label class="field">
+          <span id="label-max">Max Target</span>
+          <input id="input-max" type="number" min="1" max="999" value="15" required>
+        </label>
+      </div>
+
+      <div class="modal-actions">
+        <button id="delete-exercise-btn" class="danger-link" type="button" hidden>Delete</button>
+        <button class="primary-btn" type="submit">Save Exercise</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="./app.js"></script>
+</body>
+</html>
