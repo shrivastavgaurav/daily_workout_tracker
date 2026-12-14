@@ -41,16 +41,38 @@
           <div class="progress-track">
             <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
           </div>
+          <div id="session-clock-bar" class="clock-bar">
+            <span>Workout: <strong id="clock-total">00:00</strong></span>
+            <span>Active: <strong id="clock-active">00:00</strong></span>
+            <span>Break: <strong id="clock-break">00:00</strong></span>
+          </div>
         </div>
 
-        <div id="workout-list" class="workout-list"></div>
-
-        <div class="session-actions">
-          <button id="finish-session-btn" class="primary-btn" type="button">
-            Save Today's Workout
+        <!-- 3-CARD OVERVIEW MODE -->
+        <div id="overview-view" class="overview-view">
+          <button id="break-toggle-btn" class="break-btn" type="button">
+            <span id="break-btn-label">☕ Start Break</span>
+            <span id="break-live-timer" class="break-live-timer" hidden>00:00</span>
           </button>
-          <p id="session-status-msg" class="status-msg" aria-live="polite"></p>
+
+          <div id="overview-cards" class="overview-cards"></div>
+
+          <div class="window-nav">
+            <button id="window-prev-btn" class="window-nav-btn" type="button" aria-label="Previous exercises">‹ Prev</button>
+            <div id="window-dots" class="window-dots" aria-hidden="true"></div>
+            <button id="window-next-btn" class="window-nav-btn" type="button" aria-label="Next exercises">Next ›</button>
+          </div>
+
+          <div class="session-actions">
+            <button id="finish-session-btn" class="primary-btn large-action-btn" type="button">
+              Finish &amp; Save Workout
+            </button>
+            <p id="session-status-msg" class="status-msg" aria-live="polite"></p>
+          </div>
         </div>
+
+        <!-- MAXIMIZED FOCUS MODE -->
+        <div id="focus-view" class="focus-view" hidden></div>
       </section>
 
       <!-- HISTORY TAB -->

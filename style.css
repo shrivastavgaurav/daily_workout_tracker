@@ -10,7 +10,7 @@
   --amber: #f59e0b;
   --amber-dim: rgba(245, 158, 11, 0.14);
   --danger: #ef4444;
-  --radius: 14px;
+  --radius: 16px;
   --nav-height: 68px;
 }
 
@@ -46,7 +46,7 @@ html, body {
   background: rgba(15, 17, 21, 0.92);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
-  padding: 14px 16px;
+  padding: 12px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -73,10 +73,10 @@ html, body {
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text);
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  font-size: 1rem;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  font-size: 1.05rem;
   cursor: pointer;
   display: grid;
   place-items: center;
@@ -89,36 +89,38 @@ html, body {
   background: var(--amber-dim);
   border: 1px solid rgba(245, 158, 11, 0.35);
   color: #fbbf24;
-  padding: 6px 12px;
+  padding: 7px 13px;
   border-radius: 999px;
   font-weight: 700;
-  font-size: 0.9rem;
+  font-size: 0.92rem;
 }
 
 /* Main */
 .app-main {
-  padding: 16px;
+  padding: 14px 16px;
   flex: 1;
 }
 
-.tab-panel[hidden] {
+.tab-panel[hidden],
+.overview-view[hidden],
+.focus-view[hidden] {
   display: none;
 }
 
-/* Progress Card */
+/* Progress Card & Clock Bar */
 .progress-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 14px 16px;
-  margin-bottom: 14px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
 }
 
 .progress-header {
   display: flex;
   justify-content: space-between;
-  font-size: 0.88rem;
-  font-weight: 600;
+  font-size: 0.9rem;
+  font-weight: 650;
   margin-bottom: 8px;
 }
 
@@ -140,77 +142,276 @@ html, body {
   transition: width 0.25s ease;
 }
 
-/* Exercise Cards */
-.workout-list {
+.clock-bar {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.clock-bar strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* Break Button */
+.break-btn {
+  width: 100%;
+  min-height: 54px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.break-btn.active {
+  background: var(--amber-dim);
+  border-color: var(--amber);
+  color: #fcd34d;
+}
+
+.break-live-timer {
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 3-Card Overview Stack */
+.overview-cards {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.exercise-card {
+.overview-card {
+  width: 100%;
+  text-align: left;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 2px solid var(--border);
   border-radius: var(--radius);
-  padding: 14px 16px;
-  transition: border-color 0.2s ease, background 0.2s ease;
+  padding: 18px 16px;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 92px;
+  transition: transform 0.12s ease, border-color 0.2s ease, background 0.2s ease;
 }
 
-.exercise-card.completed {
-  border-color: rgba(34, 197, 94, 0.55);
+.overview-card:active {
+  transform: scale(0.985);
+}
+
+.overview-card.is-current {
+  border-color: rgba(34, 197, 94, 0.75);
   background: linear-gradient(180deg, rgba(34, 197, 94, 0.08), var(--surface));
 }
 
-.exercise-top {
+.overview-card.completed {
+  border-color: rgba(34, 197, 94, 0.4);
+  opacity: 0.88;
+}
+
+.overview-card-left {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
-.exercise-title {
-  font-size: 1.02rem;
-  font-weight: 650;
+.overview-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-.exercise-target {
-  font-size: 0.84rem;
-  color: var(--text-muted);
-  margin-top: 2px;
-}
-
-.check-btn {
-  flex-shrink: 0;
-  min-width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text-muted);
-  font-size: 1.15rem;
+.overview-index {
+  font-size: 0.75rem;
   font-weight: 700;
-  cursor: pointer;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.overview-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-dim);
+  color: #86efac;
+}
+
+.overview-pill.nudge {
+  background: var(--amber-dim);
+  color: #fcd34d;
+}
+
+.overview-name {
+  font-size: 1.22rem;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.overview-target {
+  font-size: 0.94rem;
+  color: var(--text-muted);
+}
+
+.overview-status {
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
   display: grid;
   place-items: center;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--text-muted);
 }
 
-.exercise-card.completed .check-btn {
+.overview-card.completed .overview-status {
   background: var(--accent);
   border-color: var(--accent);
   color: #06210f;
 }
 
-/* Progression Nudge */
-.nudge-banner {
-  margin-top: 10px;
-  padding: 9px 11px;
-  border-radius: 10px;
-  background: var(--amber-dim);
-  border: 1px solid rgba(245, 158, 11, 0.35);
+.overview-card.is-current:not(.completed) .overview-status {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Window Navigation */
+.window-nav {
+  margin-top: 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 0.82rem;
+}
+
+.window-nav-btn {
+  min-width: 84px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.window-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.window-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.window-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border);
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.window-dot.done {
+  background: rgba(34, 197, 94, 0.55);
+}
+
+.window-dot.active {
+  background: var(--accent);
+  transform: scale(1.35);
+}
+
+/* Maximized Focus View */
+.focus-card {
+  background: var(--surface);
+  border: 2px solid rgba(34, 197, 94, 0.45);
+  border-radius: 20px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.focus-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.focus-back-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.focus-counter {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.focus-header {
+  text-align: center;
+  padding: 4px 0;
+}
+
+.focus-title {
+  font-size: 1.65rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.focus-target {
+  font-size: 1.05rem;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+/* Progression Nudge */
+.nudge-banner {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--amber-dim);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.9rem;
   color: #fcd34d;
 }
 
@@ -219,129 +420,136 @@ html, body {
   background: var(--amber);
   color: #1a1202;
   border: none;
-  border-radius: 8px;
-  padding: 6px 10px;
-  font-size: 0.78rem;
-  font-weight: 700;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 0.88rem;
+  font-weight: 750;
   cursor: pointer;
 }
 
-/* Controls inside card */
-.exercise-controls {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
+/* Oversized Timer in Focus View */
+.focus-timer-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 20px 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
-
-.stepper-row {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 16px;
 }
 
-.stepper-label {
-  font-size: 0.84rem;
-  color: var(--text-muted);
-}
-
-.stepper {
-  display: inline-flex;
-  align-items: center;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow: hidden;
-}
-
-.stepper button {
-  width: 38px;
-  height: 36px;
-  background: transparent;
-  border: none;
-  color: var(--text);
-  font-size: 1.15rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.stepper span {
-  min-width: 44px;
-  text-align: center;
-  font-weight: 700;
-  font-size: 0.95rem;
-}
-
-/* Timer */
-.timer-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 10px 12px;
-}
-
-.timer-display {
-  font-size: 1.45rem;
-  font-weight: 750;
+.focus-timer-display {
+  font-size: 3.4rem;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.03em;
+  line-height: 1;
 }
 
-.timer-display.running {
+.focus-timer-display.running {
   color: var(--accent);
 }
 
-.timer-btns {
-  display: flex;
-  gap: 8px;
+.focus-timer-btns {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 10px;
 }
 
-.timer-btn {
+.focus-timer-btn {
+  min-height: 56px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  padding: 8px 14px;
-  border-radius: 9px;
-  font-size: 0.86rem;
-  font-weight: 650;
+  border-radius: 14px;
+  font-size: 1.05rem;
+  font-weight: 750;
   cursor: pointer;
 }
 
-.timer-btn.primary {
+.focus-timer-btn.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: #06210f;
 }
 
-/* Effort pills */
-.effort-row {
+/* Oversized Steppers in Focus View */
+.focus-stepper-group {
   display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.focus-stepper-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.focus-stepper-label {
+  font-size: 0.9rem;
+  font-weight: 650;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.focus-stepper {
+  display: grid;
+  grid-template-columns: 68px 1fr 68px;
   align-items: center;
-  justify-content: space-between;
+  gap: 10px;
+}
+
+.focus-stepper button {
+  height: 58px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.focus-stepper button:active {
+  background: var(--border);
+}
+
+.focus-stepper span {
+  text-align: center;
+  font-size: 2rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Oversized Effort Pills */
+.focus-effort-box {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 
-.effort-pills {
-  display: flex;
-  gap: 6px;
+.focus-effort-pills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
 }
 
 .effort-pill {
-  padding: 6px 11px;
-  border-radius: 999px;
+  min-height: 48px;
+  padding: 10px;
+  border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text-muted);
-  font-size: 0.78rem;
-  font-weight: 600;
+  font-size: 0.95rem;
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -363,9 +571,21 @@ html, body {
   color: #fca5a5;
 }
 
+.focus-complete-btn {
+  width: 100%;
+  min-height: 60px;
+  border: none;
+  border-radius: 16px;
+  background: var(--accent);
+  color: #06210f;
+  font-size: 1.15rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
 /* Buttons & Cards */
 .session-actions {
-  margin-top: 18px;
+  margin-top: 16px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -375,12 +595,17 @@ html, body {
   width: 100%;
   padding: 14px 18px;
   border: none;
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--accent);
   color: #06210f;
   font-size: 1rem;
   font-weight: 750;
   cursor: pointer;
+}
+
+.large-action-btn {
+  min-height: 54px;
+  font-size: 1.05rem;
 }
 
 .secondary-btn {
@@ -396,13 +621,13 @@ html, body {
 }
 
 .small-btn {
-  padding: 6px 12px;
-  font-size: 0.82rem;
+  padding: 8px 14px;
+  font-size: 0.84rem;
 }
 
 .status-msg {
   text-align: center;
-  font-size: 0.84rem;
+  font-size: 0.86rem;
   color: var(--accent);
   min-height: 1.2em;
 }
@@ -520,6 +745,13 @@ html, body {
   font-weight: 650;
   font-size: 0.9rem;
   margin-bottom: 4px;
+}
+
+.history-item-times {
+  font-size: 0.78rem;
+  color: #86efac;
+  margin-bottom: 4px;
+  font-variant-numeric: tabular-nums;
 }
 
 .history-item-sub {

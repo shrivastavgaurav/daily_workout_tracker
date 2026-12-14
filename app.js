@@ -37,8 +37,9 @@
   }
 
   function formatSeconds(sec) {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
+    const clamped = Math.max(0, Math.floor(sec));
+    const m = Math.floor(clamped / 60);
+    const s = clamped % 60;
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
@@ -95,6 +96,8 @@
   }
 
   let state = loadState();
+  let focusIndex = 0;
+  let expandedId = null;
 
   function saveState() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -106,10 +109,16 @@
       state.logs[key] = {
         date: key,
         savedAt: null,
+        workoutStartedAt: null,
+        workoutEndedAt: null,
+        totalBreakSec: 0,
+        breakStartedAt: null,
         items: {}
       };
     }
-    return state.logs[key];
+    const draft = state.logs[key];
+    if (typeof draft.totalBreakSec !== 'number') draft.totalBreakSec = 0;
+    return draft;
   }
 
   function getItemLog(ex) {
@@ -123,6 +132,61 @@
       };
     }
     return draft.items[ex.id];
+  }
+
+  function initFocusIndex() {
+    const firstIncomplete = state.exercises.findIndex((ex) => !getItemLog(ex).completed);
+    focusIndex = firstIncomplete >= 0 ? firstIncomplete : 0;
+  }
+
+  // --- Workout & Break Clock Helpers ---
+  function ensureWorkoutStarted() {
+    const draft = getTodayDraft();
+    if (!draft.workoutStartedAt) {
+      draft.workoutStartedAt = new Date().toISOString();
+      draft.workoutEndedAt = null;
+      saveState();
+    } else if (draft.workoutEndedAt) {
+      // Resuming a previously saved session today
+      draft.workoutEndedAt = null;
+      saveState();
+    }
+  }
+
+  function startBreak() {
+    ensureWorkoutStarted();
+    const draft = getTodayDraft();
+    if (!draft.breakStartedAt) {
+      draft.breakStartedAt = new Date().toISOString();
+      saveState();
+      playTone(520, 0.08);
+    }
+    updateClockUI();
+  }
+
+  function endBreakIfActive() {
+    const draft = getTodayDraft();
+    if (!draft.breakStartedAt) return false;
+    const elapsed = Math.max(0, Math.round((Date.now() - Date.parse(draft.breakStartedAt)) / 1000));
+    draft.totalBreakSec += elapsed;
+    draft.breakStartedAt = null;
+    saveState();
+    playTone(660, 0.08);
+    updateClockUI();
+    return true;
+  }
+
+  function getSessionTimings(draft) {
+    const endMs = draft.workoutEndedAt ? Date.parse(draft.workoutEndedAt) : Date.now();
+    const totalSec = draft.workoutStartedAt
+      ? Math.max(0, Math.round((endMs - Date.parse(draft.workoutStartedAt)) / 1000))
+      : 0;
+    const currentBreakSec = draft.breakStartedAt
+      ? Math.max(0, Math.round((Date.now() - Date.parse(draft.breakStartedAt)) / 1000))
+      : 0;
+    const breakSec = (draft.totalBreakSec || 0) + currentBreakSec;
+    const activeSec = Math.max(0, totalSec - breakSec);
+    return { totalSec, breakSec, activeSec, currentBreakSec, isBreakActive: Boolean(draft.breakStartedAt) };
   }
 
   // --- Progression Logic ---
@@ -198,7 +262,6 @@
       prev = d;
     }
 
-    // Current streak: check today or yesterday backwards
     let current = 0;
     const cursor = new Date();
     if (!savedDates.has(todayKey(cursor))) {
@@ -212,7 +275,7 @@
     return { current, best, total: savedDates.size };
   }
 
-  // --- Timers (only one active at a time) ---
+  // --- Exercise Timers (only one active at a time) ---
   const timers = {}; // { [exId]: { remaining, intervalId } }
 
   function stopTimer(exId) {
@@ -224,7 +287,9 @@
   }
 
   function startTimer(ex) {
-    // Pause other running timers
+    ensureWorkoutStarted();
+    endBreakIfActive();
+
     Object.keys(timers).forEach((id) => {
       if (id !== ex.id) stopTimer(id);
     });
@@ -248,7 +313,6 @@
         setTimeout(() => playTone(1174, 0.3), 180);
 
         const item = getItemLog(ex);
-        item.completed = true;
         item.actualValue = ex.max;
         saveState();
       }
@@ -272,9 +336,93 @@
   const progressLabelEl = document.getElementById('progress-label');
   const progressPercentEl = document.getElementById('progress-percent');
   const progressFillEl = document.getElementById('progress-fill');
-  const workoutListEl = document.getElementById('workout-list');
+
+  const clockTotalEl = document.getElementById('clock-total');
+  const clockActiveEl = document.getElementById('clock-active');
+  const clockBreakEl = document.getElementById('clock-break');
+
+  const overviewViewEl = document.getElementById('overview-view');
+  const overviewCardsEl = document.getElementById('overview-cards');
+  const focusViewEl = document.getElementById('focus-view');
+
+  const breakToggleBtn = document.getElementById('break-toggle-btn');
+  const breakBtnLabelEl = document.getElementById('break-btn-label');
+  const breakLiveTimerEl = document.getElementById('break-live-timer');
+
+  const windowPrevBtn = document.getElementById('window-prev-btn');
+  const windowNextBtn = document.getElementById('window-next-btn');
+  const windowDotsEl = document.getElementById('window-dots');
+
   const finishSessionBtn = document.getElementById('finish-session-btn');
   const sessionStatusMsg = document.getElementById('session-status-msg');
+
+  // --- Clock UI (updates every second without full re-render) ---
+  function updateClockUI() {
+    const draft = getTodayDraft();
+    const { totalSec, breakSec, activeSec, currentBreakSec, isBreakActive } = getSessionTimings(draft);
+
+    clockTotalEl.textContent = formatSeconds(totalSec);
+    clockActiveEl.textContent = formatSeconds(activeSec);
+    clockBreakEl.textContent = formatSeconds(breakSec);
+
+    breakToggleBtn.classList.toggle('active', isBreakActive);
+    if (isBreakActive) {
+      breakBtnLabelEl.textContent = '⏸ End Break (or tap next card)';
+      breakLiveTimerEl.hidden = false;
+      breakLiveTimerEl.textContent = formatSeconds(currentBreakSec);
+    } else {
+      breakBtnLabelEl.textContent = '☕ Start Break';
+      breakLiveTimerEl.hidden = true;
+    }
+  }
+
+  setInterval(updateClockUI, 1000);
+
+  // --- 3-Card Window Helper ---
+  function getVisibleIndices() {
+    const total = state.exercises.length;
+    if (total === 0) return [];
+    if (total <= 3) return state.exercises.map((_, i) => i);
+
+    const clamped = Math.max(0, Math.min(total - 1, focusIndex));
+    if (clamped === 0) return [0, 1, 2];
+    if (clamped >= total - 1) return [total - 3, total - 2, total - 1];
+    return [clamped - 1, clamped, clamped + 1];
+  }
+
+  // --- Actions ---
+  function maximizeExercise(index) {
+    const ex = state.exercises[index];
+    if (!ex) return;
+    focusIndex = index;
+    ensureWorkoutStarted();
+    endBreakIfActive();
+    expandedId = ex.id;
+    renderToday();
+  }
+
+  function completeAndAdvance(ex) {
+    const idx = state.exercises.findIndex((x) => x.id === ex.id);
+    const item = getItemLog(ex);
+    item.completed = true;
+    stopTimer(ex.id);
+    saveState();
+    playTone(988, 0.14);
+
+    expandedId = null;
+
+    // Advance focus to next incomplete exercise, or next card
+    const total = state.exercises.length;
+    const nextIncompleteAfter = state.exercises.findIndex((x, i) => i > idx && !getItemLog(x).completed);
+    if (nextIncompleteAfter >= 0) {
+      focusIndex = nextIncompleteAfter;
+    } else {
+      const anyIncomplete = state.exercises.findIndex((x) => !getItemLog(x).completed);
+      focusIndex = anyIncomplete >= 0 ? anyIncomplete : Math.min(total - 1, idx + 1);
+    }
+
+    renderToday();
+  }
 
   // --- Render Today ---
   function renderToday() {
@@ -285,159 +433,14 @@
     const streaks = calculateStreaks();
     headerStreakEl.textContent = String(streaks.current);
 
+    if (focusIndex >= state.exercises.length) {
+      focusIndex = Math.max(0, state.exercises.length - 1);
+    }
+
     const draft = getTodayDraft();
     let completedCount = 0;
-
-    workoutListEl.innerHTML = '';
-
     state.exercises.forEach((ex) => {
-      const item = getItemLog(ex);
-      if (item.completed) completedCount += 1;
-
-      const card = document.createElement('article');
-      card.className = `exercise-card${item.completed ? ' completed' : ''}`;
-
-      // Top row
-      const top = document.createElement('div');
-      top.className = 'exercise-top';
-
-      const info = document.createElement('div');
-      const title = document.createElement('div');
-      title.className = 'exercise-title';
-      title.textContent = ex.name;
-
-      const target = document.createElement('div');
-      target.className = 'exercise-target';
-      target.textContent = `Target: ${formatTarget(ex)}`;
-
-      info.append(title, target);
-
-      const checkBtn = document.createElement('button');
-      checkBtn.type = 'button';
-      checkBtn.className = 'check-btn';
-      checkBtn.setAttribute('aria-label', `Mark ${ex.name} ${item.completed ? 'incomplete' : 'complete'}`);
-      checkBtn.textContent = item.completed ? '✓' : '○';
-      checkBtn.addEventListener('click', () => {
-        item.completed = !item.completed;
-        saveState();
-        renderToday();
-      });
-
-      top.append(info, checkBtn);
-      card.appendChild(top);
-
-      // Progression nudge
-      const suggestion = getProgressionSuggestion(ex);
-      if (suggestion) {
-        const nudge = document.createElement('div');
-        nudge.className = 'nudge-banner';
-        const msg = document.createElement('span');
-        msg.textContent = suggestion.label;
-        const applyBtn = document.createElement('button');
-        applyBtn.type = 'button';
-        applyBtn.className = 'nudge-btn';
-        applyBtn.textContent = 'Level Up';
-        applyBtn.addEventListener('click', () => {
-          suggestion.apply();
-          item.actualValue = ex.max;
-          saveState();
-          renderToday();
-          renderRoutineEditor();
-        });
-        nudge.append(msg, applyBtn);
-        card.appendChild(nudge);
-      }
-
-      // Controls
-      const controls = document.createElement('div');
-      controls.className = 'exercise-controls';
-
-      if (ex.type === 'timer') {
-        const t = timers[ex.id] || { remaining: ex.max, intervalId: null };
-        const isRunning = Boolean(t.intervalId);
-
-        const timerRow = document.createElement('div');
-        timerRow.className = 'timer-row';
-
-        const display = document.createElement('div');
-        display.className = `timer-display${isRunning ? ' running' : ''}`;
-        display.textContent = formatSeconds(t.remaining);
-
-        const btns = document.createElement('div');
-        btns.className = 'timer-btns';
-
-        const toggleBtn = document.createElement('button');
-        toggleBtn.type = 'button';
-        toggleBtn.className = 'timer-btn primary';
-        toggleBtn.textContent = isRunning ? 'Pause' : (t.remaining < ex.max && t.remaining > 0 ? 'Resume' : 'Start');
-        toggleBtn.addEventListener('click', () => {
-          if (isRunning) {
-            stopTimer(ex.id);
-            renderToday();
-          } else {
-            startTimer(ex);
-          }
-        });
-
-        const resetBtn = document.createElement('button');
-        resetBtn.type = 'button';
-        resetBtn.className = 'timer-btn';
-        resetBtn.textContent = 'Reset';
-        resetBtn.addEventListener('click', () => resetTimer(ex));
-
-        btns.append(toggleBtn, resetBtn);
-        timerRow.append(display, btns);
-        controls.appendChild(timerRow);
-      } else {
-        // Rep / Per-side / Sets stepper
-        if (ex.type === 'reps_sets') {
-          controls.appendChild(
-            createStepperRow('Sets done', item.actualSets, 1, 10, (val) => {
-              item.actualSets = val;
-              saveState();
-              renderToday();
-            })
-          );
-        }
-        const unitLabel = ex.type === 'per_side' ? 'Reps each leg' : 'Reps done';
-        controls.appendChild(
-          createStepperRow(unitLabel, item.actualValue, 1, 200, (val) => {
-            item.actualValue = val;
-            saveState();
-            renderToday();
-          })
-        );
-      }
-
-      // Effort row
-      const effortRow = document.createElement('div');
-      effortRow.className = 'effort-row';
-
-      const effortLabel = document.createElement('span');
-      effortLabel.className = 'stepper-label';
-      effortLabel.textContent = 'Effort';
-
-      const pills = document.createElement('div');
-      pills.className = 'effort-pills';
-      ['easy', 'good', 'hard'].forEach((level) => {
-        const pill = document.createElement('button');
-        pill.type = 'button';
-        pill.className = `effort-pill${item.effort === level ? ' active' : ''}`;
-        pill.dataset.effort = level;
-        pill.textContent = level[0].toUpperCase() + level.slice(1);
-        pill.addEventListener('click', () => {
-          item.effort = level;
-          saveState();
-          renderToday();
-        });
-        pills.appendChild(pill);
-      });
-
-      effortRow.append(effortLabel, pills);
-      controls.appendChild(effortRow);
-
-      card.appendChild(controls);
-      workoutListEl.appendChild(card);
+      if (getItemLog(ex).completed) completedCount += 1;
     });
 
     const total = state.exercises.length || 1;
@@ -446,26 +449,277 @@
     progressPercentEl.textContent = `${pct}%`;
     progressFillEl.style.width = `${pct}%`;
 
+    updateClockUI();
+
+    const expandedEx = expandedId ? state.exercises.find((x) => x.id === expandedId) : null;
+    if (expandedEx) {
+      overviewViewEl.hidden = true;
+      focusViewEl.hidden = false;
+      renderFocusView(expandedEx);
+    } else {
+      expandedId = null;
+      overviewViewEl.hidden = false;
+      focusViewEl.hidden = true;
+      renderOverviewCards();
+    }
+
     if (draft.savedAt) {
       const savedTime = new Date(draft.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       sessionStatusMsg.textContent = `Saved today at ${savedTime}`;
-      finishSessionBtn.textContent = "Update Today's Workout";
+      finishSessionBtn.textContent = "Update Saved Workout";
     } else {
       sessionStatusMsg.textContent = '';
-      finishSessionBtn.textContent = "Save Today's Workout";
+      finishSessionBtn.textContent = "Finish & Save Workout";
     }
   }
 
-  function createStepperRow(label, value, min, max, onChange) {
-    const row = document.createElement('div');
-    row.className = 'stepper-row';
+  function renderOverviewCards() {
+    overviewCardsEl.innerHTML = '';
+    const indices = getVisibleIndices();
+    const total = state.exercises.length;
+
+    indices.forEach((idx) => {
+      const ex = state.exercises[idx];
+      const item = getItemLog(ex);
+      const isCurrent = idx === focusIndex;
+      const suggestion = getProgressionSuggestion(ex);
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `overview-card${isCurrent ? ' is-current' : ''}${item.completed ? ' completed' : ''}`;
+      card.addEventListener('click', () => maximizeExercise(idx));
+
+      const left = document.createElement('div');
+      left.className = 'overview-card-left';
+
+      const badgeRow = document.createElement('div');
+      badgeRow.className = 'overview-badge-row';
+
+      const indexLabel = document.createElement('span');
+      indexLabel.className = 'overview-index';
+      indexLabel.textContent = `Exercise ${idx + 1} of ${total}`;
+      badgeRow.appendChild(indexLabel);
+
+      if (isCurrent && !item.completed) {
+        const pill = document.createElement('span');
+        pill.className = 'overview-pill';
+        pill.textContent = 'Up Next';
+        badgeRow.appendChild(pill);
+      }
+      if (suggestion) {
+        const nudgePill = document.createElement('span');
+        nudgePill.className = 'overview-pill nudge';
+        nudgePill.textContent = 'Level Up';
+        badgeRow.appendChild(nudgePill);
+      }
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'overview-name';
+      nameEl.textContent = ex.name;
+
+      const targetEl = document.createElement('div');
+      targetEl.className = 'overview-target';
+      targetEl.textContent = formatTarget(ex);
+
+      left.append(badgeRow, nameEl, targetEl);
+
+      const statusEl = document.createElement('div');
+      statusEl.className = 'overview-status';
+      statusEl.textContent = item.completed ? '✓' : '▶';
+
+      card.append(left, statusEl);
+      overviewCardsEl.appendChild(card);
+    });
+
+    windowPrevBtn.disabled = focusIndex <= 0;
+    windowNextBtn.disabled = focusIndex >= total - 1;
+
+    windowDotsEl.innerHTML = '';
+    state.exercises.forEach((ex, i) => {
+      const dot = document.createElement('span');
+      const isDone = getItemLog(ex).completed;
+      dot.className = `window-dot${isDone ? ' done' : ''}${i === focusIndex ? ' active' : ''}`;
+      windowDotsEl.appendChild(dot);
+    });
+  }
+
+  function renderFocusView(ex) {
+    focusViewEl.innerHTML = '';
+    const idx = state.exercises.findIndex((x) => x.id === ex.id);
+    const item = getItemLog(ex);
+
+    const card = document.createElement('div');
+    card.className = 'focus-card';
+
+    // Top bar
+    const topbar = document.createElement('div');
+    topbar.className = 'focus-topbar';
+
+    const backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.className = 'focus-back-btn';
+    backBtn.textContent = '← All 3 Cards';
+    backBtn.addEventListener('click', () => {
+      expandedId = null;
+      renderToday();
+    });
+
+    const counter = document.createElement('span');
+    counter.className = 'focus-counter';
+    counter.textContent = `${idx + 1} / ${state.exercises.length}`;
+
+    topbar.append(backBtn, counter);
+    card.appendChild(topbar);
+
+    // Header
+    const header = document.createElement('div');
+    header.className = 'focus-header';
+
+    const title = document.createElement('h2');
+    title.className = 'focus-title';
+    title.textContent = ex.name;
+
+    const target = document.createElement('p');
+    target.className = 'focus-target';
+    target.textContent = `Target: ${formatTarget(ex)}`;
+
+    header.append(title, target);
+    card.appendChild(header);
+
+    // Progression nudge
+    const suggestion = getProgressionSuggestion(ex);
+    if (suggestion) {
+      const nudge = document.createElement('div');
+      nudge.className = 'nudge-banner';
+      const msg = document.createElement('span');
+      msg.textContent = suggestion.label;
+      const applyBtn = document.createElement('button');
+      applyBtn.type = 'button';
+      applyBtn.className = 'nudge-btn';
+      applyBtn.textContent = 'Level Up';
+      applyBtn.addEventListener('click', () => {
+        suggestion.apply();
+        item.actualValue = ex.max;
+        if (ex.type === 'timer') {
+          timers[ex.id] = { remaining: ex.max, intervalId: null };
+        }
+        saveState();
+        renderToday();
+        renderRoutineEditor();
+      });
+      nudge.append(msg, applyBtn);
+      card.appendChild(nudge);
+    }
+
+    // Main interaction area
+    if (ex.type === 'timer') {
+      const t = timers[ex.id] || { remaining: ex.max, intervalId: null };
+      const isRunning = Boolean(t.intervalId);
+
+      const timerBox = document.createElement('div');
+      timerBox.className = 'focus-timer-box';
+
+      const display = document.createElement('div');
+      display.className = `focus-timer-display${isRunning ? ' running' : ''}`;
+      display.textContent = formatSeconds(t.remaining);
+
+      const btns = document.createElement('div');
+      btns.className = 'focus-timer-btns';
+
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'focus-timer-btn primary';
+      toggleBtn.textContent = isRunning ? 'Pause' : (t.remaining < ex.max && t.remaining > 0 ? 'Resume' : 'Start Timer');
+      toggleBtn.addEventListener('click', () => {
+        if (isRunning) {
+          stopTimer(ex.id);
+          renderToday();
+        } else {
+          startTimer(ex);
+        }
+      });
+
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'focus-timer-btn';
+      resetBtn.textContent = 'Reset';
+      resetBtn.addEventListener('click', () => resetTimer(ex));
+
+      btns.append(toggleBtn, resetBtn);
+      timerBox.append(display, btns);
+      card.appendChild(timerBox);
+    } else {
+      const group = document.createElement('div');
+      group.className = 'focus-stepper-group';
+
+      if (ex.type === 'reps_sets') {
+        group.appendChild(
+          createFocusStepper('Sets Completed', item.actualSets, 1, 10, (val) => {
+            item.actualSets = val;
+            saveState();
+            renderToday();
+          })
+        );
+      }
+      const unitLabel = ex.type === 'per_side' ? 'Reps Each Leg' : 'Reps Completed';
+      group.appendChild(
+        createFocusStepper(unitLabel, item.actualValue, 1, 200, (val) => {
+          item.actualValue = val;
+          saveState();
+          renderToday();
+        })
+      );
+      card.appendChild(group);
+    }
+
+    // Effort rating
+    const effortBox = document.createElement('div');
+    effortBox.className = 'focus-effort-box';
+
+    const effortLabel = document.createElement('span');
+    effortLabel.className = 'focus-stepper-label';
+    effortLabel.textContent = 'How did it feel?';
+
+    const pills = document.createElement('div');
+    pills.className = 'focus-effort-pills';
+    ['easy', 'good', 'hard'].forEach((level) => {
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = `effort-pill${item.effort === level ? ' active' : ''}`;
+      pill.dataset.effort = level;
+      pill.textContent = level[0].toUpperCase() + level.slice(1);
+      pill.addEventListener('click', () => {
+        item.effort = level;
+        saveState();
+        renderToday();
+      });
+      pills.appendChild(pill);
+    });
+
+    effortBox.append(effortLabel, pills);
+    card.appendChild(effortBox);
+
+    // Big Complete button
+    const completeBtn = document.createElement('button');
+    completeBtn.type = 'button';
+    completeBtn.className = 'focus-complete-btn';
+    completeBtn.textContent = item.completed ? 'Update & Next ✓' : 'Complete Exercise ✓';
+    completeBtn.addEventListener('click', () => completeAndAdvance(ex));
+    card.appendChild(completeBtn);
+
+    focusViewEl.appendChild(card);
+  }
+
+  function createFocusStepper(label, value, min, max, onChange) {
+    const box = document.createElement('div');
+    box.className = 'focus-stepper-box';
 
     const lbl = document.createElement('span');
-    lbl.className = 'stepper-label';
+    lbl.className = 'focus-stepper-label';
     lbl.textContent = label;
 
     const stepper = document.createElement('div');
-    stepper.className = 'stepper';
+    stepper.className = 'focus-stepper';
 
     const dec = document.createElement('button');
     dec.type = 'button';
@@ -481,8 +735,8 @@
     inc.addEventListener('click', () => onChange(Math.min(max, value + 1)));
 
     stepper.append(dec, valSpan, inc);
-    row.append(lbl, stepper);
-    return row;
+    box.append(lbl, stepper);
+    return box;
   }
 
   // --- Render History ---
@@ -544,6 +798,16 @@
       const head = document.createElement('div');
       head.className = 'history-item-head';
       head.innerHTML = `<span>${formatDisplayDate(k)}</span><span>${done}/${state.exercises.length} done</span>`;
+      el.appendChild(head);
+
+      if (typeof log.durationSec === 'number' && log.durationSec > 0) {
+        const times = document.createElement('div');
+        times.className = 'history-item-times';
+        const breakSec = log.breakSec || 0;
+        const activeSec = Math.max(0, log.durationSec - breakSec);
+        times.textContent = `Total ${formatSeconds(log.durationSec)} • Active ${formatSeconds(activeSec)} • Break ${formatSeconds(breakSec)}`;
+        el.appendChild(times);
+      }
 
       const sub = document.createElement('div');
       sub.className = 'history-item-sub';
@@ -557,7 +821,7 @@
         });
       sub.textContent = summaryParts.length ? summaryParts.join(' • ') : 'Partial session';
 
-      el.append(head, sub);
+      el.appendChild(sub);
       historyListEl.appendChild(el);
     });
   }
@@ -619,9 +883,41 @@
     renderToday();
   });
 
-  finishSessionBtn.addEventListener('click', () => {
+  breakToggleBtn.addEventListener('click', () => {
     const draft = getTodayDraft();
-    draft.savedAt = new Date().toISOString();
+    if (draft.breakStartedAt) {
+      endBreakIfActive();
+    } else {
+      startBreak();
+    }
+  });
+
+  windowPrevBtn.addEventListener('click', () => {
+    if (focusIndex > 0) {
+      focusIndex -= 1;
+      renderToday();
+    }
+  });
+
+  windowNextBtn.addEventListener('click', () => {
+    if (focusIndex < state.exercises.length - 1) {
+      focusIndex += 1;
+      renderToday();
+    }
+  });
+
+  finishSessionBtn.addEventListener('click', () => {
+    endBreakIfActive();
+    const draft = getTodayDraft();
+    const nowIso = new Date().toISOString();
+    if (!draft.workoutStartedAt) draft.workoutStartedAt = nowIso;
+    draft.workoutEndedAt = nowIso;
+    const { totalSec, breakSec, activeSec } = getSessionTimings(draft);
+    draft.durationSec = totalSec;
+    draft.breakSec = breakSec;
+    draft.activeSec = activeSec;
+    draft.savedAt = nowIso;
+
     saveState();
     playTone(880, 0.15);
     renderToday();
@@ -675,6 +971,7 @@
   deleteExBtn.addEventListener('click', () => {
     const id = editIdInput.value;
     state.exercises = state.exercises.filter((x) => x.id !== id);
+    if (expandedId === id) expandedId = null;
     saveState();
     modal.close();
     renderToday();
@@ -705,6 +1002,8 @@
             soundEnabled: parsed.soundEnabled !== false
           };
           saveState();
+          initFocusIndex();
+          expandedId = null;
           renderToday();
           renderHistory();
           renderRoutineEditor();
@@ -723,6 +1022,8 @@
   document.getElementById('reset-routine-btn').addEventListener('click', () => {
     if (!confirm('Restore the default 8 exercises? Your workout history will be kept.')) return;
     state.exercises = structuredClone(DEFAULT_EXERCISES);
+    expandedId = null;
+    initFocusIndex();
     saveState();
     renderToday();
     renderRoutineEditor();
@@ -736,5 +1037,6 @@
   }
 
   // Initial render
+  initFocusIndex();
   renderToday();
 })();

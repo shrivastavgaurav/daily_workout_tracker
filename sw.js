@@ -1,4 +1,4 @@
-const CACHE_NAME = 'daily-pulse-v1';
+const CACHE_NAME = 'daily-pulse-v2';
 const ASSETS = [
   './',
   './index.html',
